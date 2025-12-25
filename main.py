@@ -120,11 +120,11 @@ class TileButton(tk.Frame):
         self.selected_text_color = selected_text_color
 
         # Создаем эмодзи и текст
-        self.emoji_label = tk.Label(self, text=emoji, font=("Arial", 28),
+        self.emoji_label = tk.Label(self, text=emoji, font=("Arial", 24),
                                     bg=color, fg=text_color)
         self.emoji_label.place(relx=0.5, rely=0.4, anchor=tk.CENTER)
 
-        self.text_label = tk.Label(self, text=text, font=("Arial", 11, "bold"),
+        self.text_label = tk.Label(self, text=text, font=("Arial", 10, "bold"),
                                    bg=color, fg=text_color, wraplength=width - 20)
         self.text_label.place(relx=0.5, rely=0.75, anchor=tk.CENTER)
 
@@ -171,8 +171,12 @@ class PizzaOrderApp:
     def __init__(self, root):
         self.root = root
         self.root.title("🍕 Пиццерия - Система заказа")
-        self.root.geometry("1366x768")
+        self.root.geometry("1200x700")
         self.root.configure(bg="#f0f2f5")
+        self.root.minsize(800, 600)
+
+        # Переменные для управления полноэкранным режимом
+        self.fullscreen = False
 
         # Для отслеживания выбранных плиток
         self.size_tiles = {}
@@ -199,47 +203,122 @@ class PizzaOrderApp:
         self.qty_display = None
 
         self.create_widgets()
+        self.setup_keyboard_shortcuts()
+
+    def setup_keyboard_shortcuts(self):
+        """Настройка горячих клавиш"""
+        self.root.bind("<F11>", self.toggle_fullscreen)
+        self.root.bind("<Escape>", self.exit_fullscreen)
+
+    def toggle_fullscreen(self, event=None):
+        """Переключение полноэкранного режима"""
+        self.fullscreen = not self.fullscreen
+        self.root.attributes("-fullscreen", self.fullscreen)
+        return "break"
+
+    def exit_fullscreen(self, event=None):
+        """Выход из полноэкранного режима"""
+        self.fullscreen = False
+        self.root.attributes("-fullscreen", False)
+        self.root.geometry("1200x700")
+        return "break"
 
     def create_widgets(self):
         # Очистка предыдущих виджетов
         for widget in self.root.winfo_children():
             widget.destroy()
 
-        # Основной контейнер с прокруткой
-        main_frame = tk.Frame(self.root, bg="#f0f2f5")
-        main_frame.pack(fill=tk.BOTH, expand=True)
+        # Основной контейнер
+        main_container = tk.Frame(self.root, bg="#f0f2f5")
+        main_container.pack(fill=tk.BOTH, expand=True)
 
         # Заголовок
-        header = tk.Frame(main_frame, bg="#d32f2f", height=100)
+        header = tk.Frame(main_container, bg="#d32f2f", height=80)
         header.pack(fill=tk.X)
         header.pack_propagate(False)
 
-        tk.Label(header, text="🍕 СОЗДАЙ СВОЮ ИДЕАЛЬНУЮ ПИЦЦУ",
-                 font=("Arial", 30, "bold"), bg="#d32f2f", fg="white").pack(expand=True)
+        header_content = tk.Frame(header, bg="#d32f2f")
+        header_content.pack(fill=tk.BOTH, expand=True, padx=20)
 
-        tk.Label(header, text="Выберите компоненты из плиток ниже",
-                 font=("Arial", 14), bg="#d32f2f", fg="#ffccbc").pack()
+        # Кнопка полноэкранного режима
+        fullscreen_btn = tk.Button(header_content, text="⛶",
+                                   command=self.toggle_fullscreen,
+                                   font=("Arial", 14),
+                                   bg="#ff5722", fg="white",
+                                   relief=tk.FLAT, cursor="hand2",
+                                   padx=10)
+        fullscreen_btn.pack(side=tk.RIGHT, padx=(0, 10), pady=10)
 
-        # Контейнер для контента
-        content_frame = tk.Frame(main_frame, bg="#f0f2f5", padx=30, pady=20)
+        # Заголовок
+        title_container = tk.Frame(header_content, bg="#d32f2f")
+        title_container.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+        self.title_label = tk.Label(title_container,
+                                    text="🍕 СОЗДАЙ СВОЮ ИДЕАЛЬНУЮ ПИЦЦУ",
+                                    font=("Arial", 20, "bold"),
+                                    bg="#d32f2f", fg="white")
+        self.title_label.pack(anchor="w", pady=(10, 0))
+
+        self.subtitle_label = tk.Label(title_container,
+                                       text="Выберите компоненты из плиток ниже",
+                                       font=("Arial", 11),
+                                       bg="#d32f2f", fg="#ffccbc")
+        self.subtitle_label.pack(anchor="w", pady=(5, 10))
+
+        # Основной контент с прокруткой
+        content_frame = tk.Frame(main_container, bg="#f0f2f5")
         content_frame.pack(fill=tk.BOTH, expand=True)
 
-        # Левый блок - выбор опций
-        left_panel = tk.Frame(content_frame, bg="white", relief=tk.RAISED,
-                              borderwidth=3, padx=20, pady=20)
-        left_panel.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 10))
+        # Создаем Canvas для прокрутки
+        self.canvas = tk.Canvas(content_frame, bg="#f0f2f5", highlightthickness=0)
+        scrollbar = ttk.Scrollbar(content_frame, orient="vertical", command=self.canvas.yview)
 
-        # Правый блок - корзина (фиксированная ширина)
-        right_panel = tk.Frame(content_frame, bg="white", relief=tk.RAISED,
-                               borderwidth=3, padx=20, pady=20, width=350)
-        right_panel.pack(side=tk.RIGHT, fill=tk.BOTH, padx=(10, 0))
-        right_panel.pack_propagate(False)  # Сохраняем установленную ширину
+        # Фрейм для контента внутри Canvas
+        self.scrollable_frame = tk.Frame(self.canvas, bg="#f0f2f5")
 
-        # ===== ЛЕВАЯ ПАНЕЛЬ - ВЫБОР ОПЦИЙ =====
+        self.scrollable_frame.bind(
+            "<Configure>",
+            lambda e: self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        )
 
-        # 1. Размер пиццы
-        size_frame = self.create_section(left_panel, "📏 ВЫБЕРИТЕ РАЗМЕР",
-                                         bg_color="#e8f5e9", height=200)
+        self.canvas_frame = self.canvas.create_window((0, 0), window=self.scrollable_frame,
+                                                      anchor="nw", tags="scrollable_frame")
+        self.canvas.configure(yscrollcommand=scrollbar.set)
+
+        # Размещаем Canvas и Scrollbar
+        self.canvas.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # Биндим колесико мыши
+        self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
+
+        # Контейнер внутри прокручиваемой области
+        inner_container = tk.Frame(self.scrollable_frame, bg="#f0f2f5", padx=20, pady=20)
+        inner_container.pack(fill=tk.BOTH, expand=True)
+
+        # Две колонки
+        columns_frame = tk.Frame(inner_container, bg="#f0f2f5")
+        columns_frame.pack(fill=tk.BOTH, expand=True)
+
+        # Левая колонка - выбор опций (70%)
+        left_column = tk.Frame(columns_frame, bg="#f0f2f5")
+        left_column.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=(0, 10))
+
+        # Правая колонка - корзина (30%)
+        right_column = tk.Frame(columns_frame, bg="#f0f2f5", width=350)
+        right_column.pack(side=tk.RIGHT, fill=tk.BOTH)
+        right_column.pack_propagate(False)
+
+        # ===== ЛЕВАЯ КОЛОНКА - ВЫБОР ОПЦИЙ =====
+
+        # Контейнер для левой колонки
+        left_content = tk.Frame(left_column, bg="white", relief=tk.RAISED,
+                                borderwidth=2, padx=20, pady=20)
+        left_content.pack(fill=tk.BOTH, expand=True)
+
+        # 1. Размер пиццы - используем pack с side=LEFT для адаптивности
+        size_frame = self.create_section(left_content, "📏 ВЫБЕРИТЕ РАЗМЕР",
+                                         bg_color="#e8f5e9")
 
         size_options = [
             ("Маленькая", "🍕", "25 см", "#c8e6c9"),
@@ -248,11 +327,11 @@ class PizzaOrderApp:
         ]
 
         size_container = tk.Frame(size_frame, bg="#e8f5e9")
-        size_container.pack(pady=10)
+        size_container.pack(fill=tk.BOTH, expand=True, pady=10)
 
         for text, emoji, desc, color in size_options:
             tile_frame = tk.Frame(size_container, bg="#e8f5e9")
-            tile_frame.pack(side=tk.LEFT, padx=10)
+            tile_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
 
             tile = TileButton(tile_frame, text,
                               command=lambda t=text: self.select_size(t),
@@ -261,29 +340,29 @@ class PizzaOrderApp:
                               selected_color="#2e7d32",
                               selected_text_color="white",
                               width=140, height=140)
-            tile.pack()
+            tile.pack(fill=tk.BOTH, expand=True)
 
-            tk.Label(tile_frame, text=desc, font=("Arial", 10),
+            tk.Label(tile_frame, text=desc, font=("Arial", 9),
                      bg="#e8f5e9", fg="#666").pack(pady=(5, 0))
 
             self.size_tiles[text] = tile
 
         # 2. Тип корки
-        crust_frame = self.create_section(left_panel, "🥖 ВЫБЕРИТЕ ОСНОВУ",
-                                          bg_color="#fff3e0", height=200)
+        crust_frame = self.create_section(left_content, "🥖 ВЫБЕРИТЕ ОСНОВУ",
+                                          bg_color="#fff3e0")
 
         crust_options = [
             ("Тонкая", "🥖", "Хрустящая", "#ffecb3"),
-            ("Сырная", "🧀", "С сыром по краям", "#ffcc80"),
-            ("Пан", "🍞", "Мягкая и пышная", "#ffb74d")
+            ("Сырная", "🧀", "С сыром", "#ffcc80"),
+            ("Пан", "🍞", "Мягкая", "#ffb74d")
         ]
 
         crust_container = tk.Frame(crust_frame, bg="#fff3e0")
-        crust_container.pack(pady=10)
+        crust_container.pack(fill=tk.BOTH, expand=True, pady=10)
 
         for text, emoji, desc, color in crust_options:
             tile_frame = tk.Frame(crust_container, bg="#fff3e0")
-            tile_frame.pack(side=tk.LEFT, padx=10)
+            tile_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
 
             tile = TileButton(tile_frame, text,
                               command=lambda t=text: self.select_crust(t),
@@ -292,38 +371,44 @@ class PizzaOrderApp:
                               selected_color="#f57c00",
                               selected_text_color="white",
                               width=140, height=140)
-            tile.pack()
+            tile.pack(fill=tk.BOTH, expand=True)
 
-            tk.Label(tile_frame, text=desc, font=("Arial", 10),
+            tk.Label(tile_frame, text=desc, font=("Arial", 9),
                      bg="#fff3e0", fg="#666").pack(pady=(5, 0))
 
             self.crust_tiles[text] = tile
 
         # 3. Вид пиццы
-        pizza_frame = self.create_section(left_panel, "🍅 ВЫБЕРИТЕ ВИД ПИЦЦЫ",
-                                          bg_color="#fce4ec", height=280)
+        pizza_frame = self.create_section(left_content, "🍅 ВЫБЕРИТЕ ВИД ПИЦЦЫ",
+                                          bg_color="#fce4ec")
 
         pizza_options = [
-            ("Пепперони", "🍕", "Острая колбаса", 600, "#f8bbd9"),
-            ("Маргарита", "🍅", "Помидоры и сыр", 550, "#f48fb1"),
+            ("Пепперони", "🍕", "Острая", 600, "#f8bbd9"),
+            ("Маргарита", "🍅", "Классика", 550, "#f48fb1"),
             ("Вегетарианская", "🥦", "Овощная", 500, "#ec407a"),
             ("Гавайская", "🍍", "С ананасами", 580, "#ad1457"),
-            ("Четыре сыра", "🧀", "4 вида сыра", 650, "#880e4f"),
-            ("Барбекю", "🥩", "Соус барбекю", 620, "#f06292")
+            ("Четыре сыра", "🧀", "4 сыра", 650, "#880e4f"),
+            ("Барбекю", "🥩", "Соус BBQ", 620, "#f06292")
         ]
 
         pizza_container = tk.Frame(pizza_frame, bg="#fce4ec")
-        pizza_container.pack(pady=10)
+        pizza_container.pack(fill=tk.BOTH, expand=True, pady=10)
 
-        # Сетка 2x3 для пицц
-        row_frame = None
+        # Используем grid для более точного контроля
+        self.pizza_grid = tk.Frame(pizza_container, bg="#fce4ec")
+        self.pizza_grid.pack(fill=tk.BOTH, expand=True)
+
+        # Создаем плитки пицц в сетке 2x3
         for i, (text, emoji, desc, price, color) in enumerate(pizza_options):
-            if i % 3 == 0:
-                row_frame = tk.Frame(pizza_container, bg="#fce4ec")
-                row_frame.pack(pady=5)
+            row = i // 3  # 2 ряда по 3 колонки
+            col = i % 3
 
-            tile_frame = tk.Frame(row_frame, bg="#fce4ec")
-            tile_frame.pack(side=tk.LEFT, padx=10)
+            tile_frame = tk.Frame(self.pizza_grid, bg="#fce4ec", padx=5, pady=5)
+            tile_frame.grid(row=row, column=col, sticky="nsew", padx=2, pady=2)
+
+            # Настраиваем вес для растягивания
+            self.pizza_grid.grid_columnconfigure(col, weight=1)
+            self.pizza_grid.grid_rowconfigure(row, weight=1)
 
             tile = TileButton(tile_frame, text,
                               command=lambda t=text: self.select_pizza(t),
@@ -331,21 +416,24 @@ class PizzaOrderApp:
                               color=color,
                               selected_color="#c2185b",
                               selected_text_color="white",
-                              width=140, height=140)
-            tile.pack()
+                              width=120, height=120)
+            tile.pack(fill=tk.BOTH, expand=True)
 
-            tk.Label(tile_frame, text=f"{desc}\n{price} руб.", font=("Arial", 10),
-                     bg="#fce4ec", fg="#666", justify=tk.CENTER).pack(pady=(5, 0))
+            tk.Label(tile_frame,
+                     text=f"{desc}\n{price} руб.",
+                     font=("Arial", 9),
+                     bg="#fce4ec", fg="#666",
+                     justify=tk.CENTER).pack(pady=(5, 0))
 
             self.pizza_tiles[text] = tile
 
         # 4. Напитки
-        drink_frame = self.create_section(left_panel, "🥤 ВЫБЕРИТЕ НАПИТОК",
-                                          bg_color="#e3f2fd", height=200)
+        drink_frame = self.create_section(left_content, "🥤 ВЫБЕРИТЕ НАПИТОК",
+                                          bg_color="#e3f2fd")
 
         drink_options = [
-            ("Кола", "🥤", "Газированный", 50, "#bbdefb"),
-            ("Фанта", "🍊", "Апельсиновый", 50, "#90caf9"),
+            ("Кола", "🥤", "Газир.", 50, "#bbdefb"),
+            ("Фанта", "🍊", "Апельсин", 50, "#90caf9"),
             ("Сок", "🧃", "Яблочный", 40, "#64b5f6"),
             ("Вода", "💧", "Без газа", 30, "#42a5f5"),
             ("Лимонад", "🍋", "Домашний", 45, "#2196f3"),
@@ -353,16 +441,23 @@ class PizzaOrderApp:
         ]
 
         drink_container = tk.Frame(drink_frame, bg="#e3f2fd")
-        drink_container.pack(pady=10)
+        drink_container.pack(fill=tk.BOTH, expand=True, pady=10)
 
-        row_frame = None
+        # Используем grid для напитков
+        self.drink_grid = tk.Frame(drink_container, bg="#e3f2fd")
+        self.drink_grid.pack(fill=tk.BOTH, expand=True)
+
+        # Создаем плитки напитков в сетке 2x3
         for i, (text, emoji, desc, price, color) in enumerate(drink_options):
-            if i % 3 == 0:
-                row_frame = tk.Frame(drink_container, bg="#e3f2fd")
-                row_frame.pack(pady=5)
+            row = i // 3  # 2 ряда по 3 колонки
+            col = i % 3
 
-            tile_frame = tk.Frame(row_frame, bg="#e3f2fd")
-            tile_frame.pack(side=tk.LEFT, padx=10)
+            tile_frame = tk.Frame(self.drink_grid, bg="#e3f2fd", padx=5, pady=5)
+            tile_frame.grid(row=row, column=col, sticky="nsew", padx=2, pady=2)
+
+            # Настраиваем вес для растягивания
+            self.drink_grid.grid_columnconfigure(col, weight=1)
+            self.drink_grid.grid_rowconfigure(row, weight=1)
 
             tile = TileButton(tile_frame, text,
                               command=lambda t=text: self.select_drink(t),
@@ -370,39 +465,42 @@ class PizzaOrderApp:
                               color=color,
                               selected_color="#1565c0",
                               selected_text_color="white",
-                              width=140, height=140)
-            tile.pack()
+                              width=120, height=120)
+            tile.pack(fill=tk.BOTH, expand=True)
 
-            tk.Label(tile_frame, text=f"{desc}\n{price} руб.", font=("Arial", 10),
-                     bg="#e3f2fd", fg="#666", justify=tk.CENTER).pack(pady=(5, 0))
+            tk.Label(tile_frame,
+                     text=f"{desc}\n{price} руб.",
+                     font=("Arial", 9),
+                     bg="#e3f2fd", fg="#666",
+                     justify=tk.CENTER).pack(pady=(5, 0))
 
             self.drink_tiles[text] = tile
 
         # 5. Упаковка и количество
-        bottom_frame = tk.Frame(left_panel, bg="white")
-        bottom_frame.pack(fill=tk.X, pady=(20, 0))
+        bottom_section = tk.Frame(left_content, bg="white")
+        bottom_section.pack(fill=tk.X, pady=(20, 0))
 
         # Упаковка
-        pack_frame = tk.Frame(bottom_frame, bg="white")
+        pack_frame = tk.Frame(bottom_section, bg="white")
         pack_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
-        pack_content = tk.Frame(pack_frame, bg="white")
-        pack_content.pack(fill=tk.X)
+        pack_header = tk.Frame(pack_frame, bg="white")
+        pack_header.pack(fill=tk.X)
 
-        tk.Label(pack_content, text="📦 ВЫБЕРИТЕ УПАКОВКУ",
-                 font=("Arial", 14, "bold"), bg="white").pack(anchor=tk.W, pady=(0, 10))
+        tk.Label(pack_header, text="📦 УПАКОВКА",
+                 font=("Arial", 12, "bold"), bg="white").pack(anchor=tk.W, pady=(0, 10))
 
-        box_container = tk.Frame(pack_content, bg="white")
-        box_container.pack(pady=10)
+        box_container = tk.Frame(pack_frame, bg="white")
+        box_container.pack(fill=tk.X)
 
         box_options = [
-            ("Картонная коробка", "📦", "Стандартная", 0, "#e1bee7"),
-            ("Термоупаковка", "🔥", "Сохраняет тепло", 20, "#ce93d8")
+            ("Картонная коробка", "📦", "Стандарт", 0, "#e1bee7"),
+            ("Термоупаковка", "🔥", "Термо", 20, "#ce93d8")
         ]
 
         for text, emoji, desc, price, color in box_options:
             tile_frame = tk.Frame(box_container, bg="white")
-            tile_frame.pack(side=tk.LEFT, padx=20)
+            tile_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True, padx=5)
 
             tile = TileButton(tile_frame, text,
                               command=lambda t=text: self.select_box(t),
@@ -410,97 +508,147 @@ class PizzaOrderApp:
                               color=color,
                               selected_color="#7b1fa2",
                               selected_text_color="white",
-                              width=160, height=140)
-            tile.pack()
+                              width=150, height=140)
+            tile.pack(fill=tk.BOTH, expand=True)
 
-            tk.Label(tile_frame, text=f"{desc}\n+{price} руб.", font=("Arial", 10),
-                     bg="white", fg="#666", justify=tk.CENTER).pack(pady=(5, 0))
+            tk.Label(tile_frame,
+                     text=f"{desc}\n+{price} руб.",
+                     font=("Arial", 9),
+                     bg="white", fg="#666",
+                     justify=tk.CENTER).pack(pady=(5, 0))
 
             self.box_tiles[text] = tile
 
         # Количество
-        qty_frame = tk.Frame(bottom_frame, bg="white")
-        qty_frame.pack(side=tk.RIGHT, padx=20)
+        qty_frame = tk.Frame(bottom_section, bg="white")
+        qty_frame.pack(side=tk.RIGHT, padx=(20, 0))
 
-        tk.Label(qty_frame, text="🔢 КОЛИЧЕСТВО", font=("Arial", 14, "bold"),
-                 bg="white").pack(pady=(0, 10))
+        tk.Label(qty_frame, text="🔢 КОЛИЧЕСТВО",
+                 font=("Arial", 12, "bold"), bg="white").pack(anchor=tk.W, pady=(0, 10))
 
-        qty_container = tk.Frame(qty_frame, bg="#fff9c4", relief=tk.RAISED,
-                                 borderwidth=2, padx=20, pady=20)
+        qty_container = tk.Frame(qty_frame, bg="#fff9c4",
+                                 relief=tk.RAISED, borderwidth=2,
+                                 padx=15, pady=15)
         qty_container.pack()
 
-        tk.Label(qty_container, text="Сколько пицц заказываете?",
-                 font=("Arial", 12), bg="#fff9c4").pack()
+        tk.Label(qty_container, text="Количество пицц:",
+                 font=("Arial", 11), bg="#fff9c4").pack()
 
-        # Стилизованный спинбокс
+        # Спинбокс
         spin_frame = tk.Frame(qty_container, bg="#fff9c4")
-        spin_frame.pack(pady=15)
+        spin_frame.pack(pady=10)
 
-        tk.Button(spin_frame, text="-", font=("Arial", 16, "bold"),
-                  command=self.decrement_qty, width=3,
-                  bg="#ff7043", fg="white", cursor="hand2").pack(side=tk.LEFT, padx=5)
+        dec_btn = tk.Button(spin_frame, text="-",
+                            font=("Arial", 14, "bold"),
+                            command=self.decrement_qty,
+                            bg="#ff7043", fg="white",
+                            cursor="hand2", width=3)
+        dec_btn.pack(side=tk.LEFT, padx=2)
 
         self.qty_display = tk.Label(spin_frame, text="1",
-                                    font=("Arial", 24, "bold"),
-                                    bg="white", width=3, relief=tk.SUNKEN)
-        self.qty_display.pack(side=tk.LEFT, padx=5)
+                                    font=("Arial", 20, "bold"),
+                                    bg="white", width=4,
+                                    relief=tk.SUNKEN)
+        self.qty_display.pack(side=tk.LEFT, padx=2)
 
-        tk.Button(spin_frame, text="+", font=("Arial", 16, "bold"),
-                  command=self.increment_qty, width=3,
-                  bg="#4caf50", fg="white", cursor="hand2").pack(side=tk.LEFT, padx=5)
+        inc_btn = tk.Button(spin_frame, text="+",
+                            font=("Arial", 14, "bold"),
+                            command=self.increment_qty,
+                            bg="#4caf50", fg="white",
+                            cursor="hand2", width=3)
+        inc_btn.pack(side=tk.LEFT, padx=2)
 
-        # Кнопка обновления
-        tk.Button(qty_frame, text="🔄 ОБНОВИТЬ ЦЕНУ",
-                  command=self.update_order_summary,
-                  font=("Arial", 11, "bold"), bg="#2196f3", fg="white",
-                  padx=20, pady=8, cursor="hand2").pack(pady=(10, 0))
+        update_btn = tk.Button(qty_frame, text="🔄 ОБНОВИТЬ",
+                               command=self.update_order_summary,
+                               font=("Arial", 10, "bold"),
+                               bg="#2196f3", fg="white",
+                               padx=15, pady=5, cursor="hand2")
+        update_btn.pack(pady=(5, 0))
 
-        # ===== ПРАВАЯ ПАНЕЛЬ - КОРЗИНА =====
+        # ===== ПРАВАЯ КОЛОНКА - КОРЗИНА =====
 
-        tk.Label(right_panel, text="🛒 ВАШ ЗАКАЗ",
-                 font=("Arial", 20, "bold"), bg="white").pack(pady=(0, 20))
+        right_panel = tk.Frame(right_column, bg="white",
+                               relief=tk.RAISED, borderwidth=2,
+                               padx=15, pady=15)
+        right_panel.pack(fill=tk.BOTH, expand=True)
+
+        # Заголовок корзины
+        cart_header = tk.Frame(right_panel, bg="white")
+        cart_header.pack(fill=tk.X, pady=(0, 15))
+
+        tk.Label(cart_header, text="🛒 ВАШ ЗАКАЗ",
+                 font=("Arial", 18, "bold"), bg="white").pack(side=tk.LEFT)
+
+        # Кнопка помощи
+        help_btn = tk.Button(cart_header, text="?",
+                             font=("Arial", 12, "bold"),
+                             bg="#9e9e9e", fg="white",
+                             relief=tk.FLAT, cursor="hand2",
+                             width=2, command=self.show_help)
+        help_btn.pack(side=tk.RIGHT)
 
         # Детали заказа
-        self.summary_frame = tk.Frame(right_panel, bg="#f5f5f5",
-                                      relief=tk.SUNKEN, borderwidth=2)
-        self.summary_frame.pack(fill=tk.BOTH, expand=True, pady=(0, 20))
+        summary_container = tk.Frame(right_panel, bg="#f5f5f5",
+                                     relief=tk.SUNKEN, borderwidth=1)
+        summary_container.pack(fill=tk.BOTH, expand=True, pady=(0, 15))
 
-        self.summary_text = tk.Text(self.summary_frame, height=15,
-                                    font=("Arial", 11), bg="white",
-                                    relief=tk.FLAT, wrap=tk.WORD)
-        self.summary_text.pack(fill=tk.BOTH, expand=True, padx=2, pady=2)
+        self.summary_text = tk.Text(summary_container,
+                                    font=("Arial", 10),
+                                    bg="white", relief=tk.FLAT,
+                                    wrap=tk.WORD, height=12)
+        self.summary_text.pack(fill=tk.BOTH, expand=True, padx=1, pady=1)
 
         # Итоговая цена
-        price_frame = tk.Frame(right_panel, bg="#4caf50", padx=20, pady=15)
+        price_frame = tk.Frame(right_panel, bg="#4caf50",
+                               padx=15, pady=12)
         price_frame.pack(fill=tk.X)
 
         self.total_price_label = tk.Label(price_frame, text="0 руб.",
-                                          font=("Arial", 28, "bold"),
+                                          font=("Arial", 22, "bold"),
                                           bg="#4caf50", fg="white")
         self.total_price_label.pack()
 
         tk.Label(price_frame, text="ОБЩАЯ СТОИМОСТЬ",
-                 font=("Arial", 10), bg="#4caf50", fg="#e8f5e9").pack()
+                 font=("Arial", 9), bg="#4caf50", fg="#e8f5e9").pack()
 
         # Кнопка заказа
-        order_btn = tk.Button(right_panel, text="🚀 ОФОРМИТЬ ЗАКАЗ",
-                              command=self.confirm_order,
-                              font=("Arial", 16, "bold"),
-                              bg="#ff5722", fg="white",
-                              padx=40, pady=15, cursor="hand2")
-        order_btn.pack(pady=20)
+        self.order_btn = tk.Button(right_panel, text="🚀 ОФОРМИТЬ ЗАКАЗ",
+                                   command=self.confirm_order,
+                                   font=("Arial", 14, "bold"),
+                                   bg="#ff5722", fg="white",
+                                   padx=20, pady=12, cursor="hand2")
+        self.order_btn.pack(pady=15, fill=tk.X)
 
         # Информация о времени
-        time_frame = tk.Frame(right_panel, bg="#e8eaf6", padx=15, pady=10)
-        time_frame.pack(fill=tk.X)
+        time_frame = tk.Frame(right_panel, bg="#e8eaf6",
+                              padx=12, pady=10)
+        time_frame.pack(fill=tk.X, pady=(0, 10))
 
-        tk.Label(time_frame, text="⏱️ Примерное время приготовления:",
-                 font=("Arial", 10), bg="#e8eaf6").pack(anchor=tk.W)
+        tk.Label(time_frame, text="⏱️ Примерное время:",
+                 font=("Arial", 9), bg="#e8eaf6").pack(anchor=tk.W)
 
         self.time_label = tk.Label(time_frame, text="15-20 минут",
-                                   font=("Arial", 12, "bold"),
+                                   font=("Arial", 11, "bold"),
                                    bg="#e8eaf6", fg="#303f9f")
-        self.time_label.pack(anchor=tk.W, pady=(5, 0))
+        self.time_label.pack(anchor=tk.W, pady=(3, 0))
+
+        # Подсказки
+        tips_frame = tk.Frame(right_panel, bg="#fff8e1",
+                              padx=12, pady=8)
+        tips_frame.pack(fill=tk.X)
+
+        tk.Label(tips_frame, text="💡 Подсказки:",
+                 font=("Arial", 9, "bold"), bg="#fff8e1").pack(anchor=tk.W)
+
+        tips = [
+            "• F11 - Полноэкранный режим",
+            "• ESC - Выйти из полноэкранного",
+            "• Прокручивайте колесиком"
+        ]
+
+        for tip in tips:
+            tk.Label(tips_frame, text=tip,
+                     font=("Arial", 8), bg="#fff8e1", fg="#666").pack(anchor=tk.W)
 
         # Теперь устанавливаем начальные значения и обновляем
         self.select_size("Средняя")
@@ -510,24 +658,48 @@ class PizzaOrderApp:
         self.select_box("Картонная коробка")
         self.update_order_summary()
 
-    def create_section(self, parent, title, bg_color, height=150, side=tk.TOP):
+        # Обновляем ширину canvas
+        self.root.after(100, self.update_canvas_width)
+
+    def update_canvas_width(self):
+        """Обновить ширину canvas"""
+        self.canvas.itemconfig(self.canvas_frame, width=self.canvas.winfo_width())
+
+    def _on_mousewheel(self, event):
+        """Обработка прокрутки колесиком мыши"""
+        self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+
+    def create_section(self, parent, title, bg_color):
+        """Создание секции"""
         frame = tk.Frame(parent, bg="white")
-        frame.pack(side=side, fill=tk.X, pady=(15, 0))
+        frame.pack(fill=tk.X, pady=(10, 0))
 
         # Заголовок секции
-        title_frame = tk.Frame(frame, bg=bg_color, height=40)
+        title_frame = tk.Frame(frame, bg=bg_color, height=35)
         title_frame.pack(fill=tk.X)
         title_frame.pack_propagate(False)
 
-        tk.Label(title_frame, text=title, font=("Arial", 14, "bold"),
+        tk.Label(title_frame, text=title, font=("Arial", 12, "bold"),
                  bg=bg_color, fg="#333").pack(expand=True)
 
         # Контент секции
-        content_frame = tk.Frame(frame, bg=bg_color, height=height)
-        content_frame.pack(fill=tk.X)
-        content_frame.pack_propagate(False)
+        content_frame = tk.Frame(frame, bg=bg_color)
+        content_frame.pack(fill=tk.X, pady=(0, 5))
 
         return content_frame
+
+    def show_help(self):
+        """Показать справку"""
+        help_text = (
+            "🆘 ПОМОЩЬ\n\n"
+            "1. Выберите компоненты пиццы из плиток\n"
+            "2. Настройте количество пицц\n"
+            "3. Посмотрите итоговую цену в правой панели\n"
+            "4. Нажмите 'Оформить заказ' для подтверждения\n\n"
+            "Интерфейс адаптируется к размеру окна.\n"
+            "На маленьких экранах плитки перестраиваются."
+        )
+        messagebox.showinfo("Помощь", help_text)
 
     def select_size(self, size):
         self.selected_size.set(size)
@@ -536,8 +708,7 @@ class PizzaOrderApp:
                 tile.select()
             else:
                 tile.deselect()
-        # Откладываем обновление до полной инициализации
-        if hasattr(self, 'summary_text'):
+        if hasattr(self, 'summary_text') and self.summary_text is not None:
             self.update_order_summary()
 
     def select_crust(self, crust):
@@ -547,7 +718,7 @@ class PizzaOrderApp:
                 tile.select()
             else:
                 tile.deselect()
-        if hasattr(self, 'summary_text'):
+        if hasattr(self, 'summary_text') and self.summary_text is not None:
             self.update_order_summary()
 
     def select_pizza(self, pizza):
@@ -557,7 +728,7 @@ class PizzaOrderApp:
                 tile.select()
             else:
                 tile.deselect()
-        if hasattr(self, 'summary_text'):
+        if hasattr(self, 'summary_text') and self.summary_text is not None:
             self.update_order_summary()
 
     def select_drink(self, drink):
@@ -567,7 +738,7 @@ class PizzaOrderApp:
                 tile.select()
             else:
                 tile.deselect()
-        if hasattr(self, 'summary_text'):
+        if hasattr(self, 'summary_text') and self.summary_text is not None:
             self.update_order_summary()
 
     def select_box(self, box):
@@ -577,7 +748,7 @@ class PizzaOrderApp:
                 tile.select()
             else:
                 tile.deselect()
-        if hasattr(self, 'summary_text'):
+        if hasattr(self, 'summary_text') and self.summary_text is not None:
             self.update_order_summary()
 
     def increment_qty(self):
@@ -597,7 +768,6 @@ class PizzaOrderApp:
             self.update_order_summary()
 
     def update_order_summary(self):
-        # Проверяем, созданы ли все виджеты
         if not hasattr(self, 'summary_text') or self.summary_text is None:
             return
 
@@ -620,44 +790,56 @@ class PizzaOrderApp:
         self.summary_text.delete(1.0, tk.END)
 
         # Форматируем текст
-        summary = (
-            f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n"
-            f"           ВАШ ЗАКАЗ\n"
-            f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n\n"
-
-            f"🍕 {self.selected_pizza.get()}\n"
-            f"   └─ Размер: {self.selected_size.get()}\n"
-            f"   └─ Основа: {self.selected_crust.get()}\n\n"
-
-            f"🥤 Напиток: {self.selected_drink.get()}\n\n"
-
-            f"📦 Упаковка: {self.selected_box.get()}\n\n"
-
-            f"🔢 Количество: {self.quantity_var.get()} шт.\n\n"
-
-            f"⏱️ Время готовки: {self.order.cooking_time} сек\n\n"
-        )
+        width = self.root.winfo_width()
+        if width <= 800:
+            # Компактный формат для маленьких экранов
+            summary = (
+                f"🍕 {self.selected_pizza.get()}\n"
+                f"Размер: {self.selected_size.get()}\n"
+                f"Основа: {self.selected_crust.get()}\n"
+                f"Напиток: {self.selected_drink.get()}\n"
+                f"Упаковка: {self.selected_box.get()}\n"
+                f"Кол-во: {self.quantity_var.get()} шт.\n"
+                f"Время: {self.order.cooking_time} сек\n"
+            )
+        else:
+            # Полный формат для больших экранов
+            summary = (
+                f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n"
+                f"           ВАШ ЗАКАЗ\n"
+                f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n\n"
+                f"🍕 {self.selected_pizza.get()}\n"
+                f"   └─ Размер: {self.selected_size.get()}\n"
+                f"   └─ Основа: {self.selected_crust.get()}\n\n"
+                f"🥤 Напиток: {self.selected_drink.get()}\n\n"
+                f"📦 Упаковка: {self.selected_box.get()}\n\n"
+                f"🔢 Количество: {self.quantity_var.get()} шт.\n\n"
+                f"⏱️ Время готовки: {self.order.cooking_time} сек\n\n"
+            )
 
         if self.quantity_var.get() >= 3:
             summary += "🎉 Скидка 10% за 3+ пицц!\n\n"
 
-        summary += f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n"
+        if width > 800:
+            summary += f"▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰▰\n"
 
         self.summary_text.insert(tk.END, summary)
 
         # Выделяем заголовок и итог
-        self.summary_text.tag_add("header", "1.0", "3.0")
-        self.summary_text.tag_config("header", font=("Arial", 12, "bold"),
-                                     foreground="#d32f2f")
-
-        self.summary_text.tag_add("total", "end-3l", "end")
-        self.summary_text.tag_config("total", font=("Arial", 12, "bold"))
+        if width > 800:
+            self.summary_text.tag_add("header", "1.0", "3.0")
+            self.summary_text.tag_config("header", font=("Arial", 11, "bold"),
+                                         foreground="#d32f2f")
+            self.summary_text.tag_add("total", "end-3l", "end")
+            self.summary_text.tag_config("total", font=("Arial", 11, "bold"))
 
         self.summary_text.config(state=tk.DISABLED)
 
         # Обновляем цену
         if self.total_price_label:
-            self.total_price_label.config(text=f"{total_price} руб.")
+            font_size = 22 if width > 800 else 18
+            self.total_price_label.config(text=f"{total_price} руб.",
+                                          font=("Arial", font_size, "bold"))
 
         # Обновляем время доставки
         if self.time_label:
@@ -693,84 +875,106 @@ class PizzaOrderApp:
         self.elapsed_time = 0
         self.timer_running = True
 
-        # Фон экрана приготовления
-        cooking_frame = tk.Frame(self.root, bg="#2c3e50")
-        cooking_frame.pack(expand=True, fill=tk.BOTH)
+        # Адаптивный контейнер для экрана приготовления
+        cooking_container = tk.Frame(self.root, bg="#2c3e50")
+        cooking_container.pack(fill=tk.BOTH, expand=True)
 
-        # Шапка
-        header = tk.Frame(cooking_frame, bg="#34495e", height=80)
+        # Заголовок
+        header = tk.Frame(cooking_container, bg="#34495e", height=70)
         header.pack(fill=tk.X)
         header.pack_propagate(False)
 
-        tk.Label(header, text="🍳 ПРИГОТОВЛЕНИЕ ВАШЕЙ ПИЦЦЫ",
-                 font=("Arial", 24, "bold"), bg="#34495e", fg="white").pack(expand=True)
+        tk.Label(header, text="🍳 ПРИГОТОВЛЕНИЕ ПИЦЦЫ",
+                 font=("Arial", 20, "bold"), bg="#34495e", fg="white").pack(expand=True)
 
         # Основной контент
-        content = tk.Frame(cooking_frame, bg="#2c3e50", padx=50, pady=30)
-        content.pack(expand=True, fill=tk.BOTH)
+        content = tk.Frame(cooking_container, bg="#2c3e50", padx=20, pady=20)
+        content.pack(fill=tk.BOTH, expand=True)
 
-        # Левая часть - анимация
-        left_anim = tk.Frame(content, bg="#2c3e50")
-        left_anim.pack(side=tk.LEFT, expand=True)
+        # Вертикальная или горизонтальная компоновка в зависимости от размера
+        width = self.root.winfo_width()
+        if width < 1000:
+            # Вертикальная компоновка для узких экранов
+            # Анимация
+            anim_frame = tk.Frame(content, bg="#2c3e50")
+            anim_frame.pack(fill=tk.X, pady=(0, 20))
 
-        self.pizza_emoji = tk.Label(left_anim, text="🍕",
-                                    font=("Arial", 150), bg="#2c3e50", fg="white")
-        self.pizza_emoji.pack(pady=20)
+            self.pizza_emoji = tk.Label(anim_frame, text="🍕",
+                                        font=("Arial", 80), bg="#2c3e50", fg="white")
+            self.pizza_emoji.pack()
 
-        self.status_label = tk.Label(left_anim,
-                                     text="Подготовка ингредиентов...",
-                                     font=("Arial", 20),
-                                     bg="#2c3e50", fg="#ecf0f1")
-        self.status_label.pack()
+            self.status_label = tk.Label(anim_frame,
+                                         text="Подготовка ингредиентов...",
+                                         font=("Arial", 16),
+                                         bg="#2c3e50", fg="#ecf0f1")
+            self.status_label.pack(pady=(10, 0))
 
-        # Правая часть - прогресс
-        right_progress = tk.Frame(content, bg="#2c3e50", width=400)
-        right_progress.pack(side=tk.RIGHT, fill=tk.Y)
+            # Прогресс
+            progress_frame = tk.Frame(content, bg="#2c3e50")
+            progress_frame.pack(fill=tk.BOTH, expand=True)
+        else:
+            # Горизонтальная компоновка для широких экранов
+            # Левая часть - анимация
+            left_anim = tk.Frame(content, bg="#2c3e50")
+            left_anim.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
+
+            self.pizza_emoji = tk.Label(left_anim, text="🍕",
+                                        font=("Arial", 120), bg="#2c3e50", fg="white")
+            self.pizza_emoji.pack(pady=20)
+
+            self.status_label = tk.Label(left_anim,
+                                         text="Подготовка ингредиентов...",
+                                         font=("Arial", 18),
+                                         bg="#2c3e50", fg="#ecf0f1")
+            self.status_label.pack()
+
+            # Правая часть - прогресс
+            progress_frame = tk.Frame(content, bg="#2c3e50", width=350)
+            progress_frame.pack(side=tk.RIGHT, fill=tk.Y)
+            progress_frame.pack_propagate(False)
 
         # Информация о заказе
-        info_frame = tk.Frame(right_progress, bg="#34495e", padx=20, pady=20)
-        info_frame.pack(fill=tk.X, pady=(0, 20))
+        info_frame = tk.Frame(progress_frame, bg="#34495e", padx=15, pady=15)
+        info_frame.pack(fill=tk.X, pady=(0, 15))
 
         tk.Label(info_frame, text="📋 ДЕТАЛИ ЗАКАЗА",
-                 font=("Arial", 16, "bold"), bg="#34495e", fg="white").pack(anchor=tk.W)
+                 font=("Arial", 14, "bold"), bg="#34495e", fg="white").pack(anchor=tk.W)
 
         details = (
             f"Заказ #{self.order.order_id}\n"
             f"Пицца: {self.selected_pizza.get()}\n"
-            f"Количество: {self.quantity_var.get()} шт.\n"
-            f"Время готовки: {self.total_cooking_time} сек"
+            f"Количество: {self.quantity_var.get()} шт."
         )
 
-        tk.Label(info_frame, text=details, font=("Arial", 12),
-                 bg="#34495e", fg="#bdc3c7", justify=tk.LEFT).pack(anchor=tk.W, pady=(10, 0))
+        tk.Label(info_frame, text=details, font=("Arial", 11),
+                 bg="#34495e", fg="#bdc3c7", justify=tk.LEFT).pack(anchor=tk.W, pady=(8, 0))
 
         # Прогресс-бар
-        progress_frame = tk.Frame(right_progress, bg="#2c3e50")
-        progress_frame.pack(fill=tk.X, pady=10)
+        progress_bar_frame = tk.Frame(progress_frame, bg="#2c3e50")
+        progress_bar_frame.pack(fill=tk.X, pady=10)
 
-        tk.Label(progress_frame, text="ПРОГРЕСС ПРИГОТОВЛЕНИЯ",
-                 font=("Arial", 14, "bold"), bg="#2c3e50", fg="#ecf0f1").pack(anchor=tk.W)
+        tk.Label(progress_bar_frame, text="ПРОГРЕСС",
+                 font=("Arial", 12, "bold"), bg="#2c3e50", fg="#ecf0f1").pack(anchor=tk.W)
 
-        self.progress_bar = ttk.Progressbar(progress_frame, length=350,
-                                            mode='determinate')
-        self.progress_bar.pack(pady=15)
+        self.progress_bar = ttk.Progressbar(progress_bar_frame, mode='determinate')
+        self.progress_bar.pack(fill=tk.X, pady=10)
 
         # Таймер
-        timer_frame = tk.Frame(right_progress, bg="#2c3e50")
+        timer_frame = tk.Frame(progress_frame, bg="#2c3e50")
         timer_frame.pack(fill=tk.X, pady=10)
 
         self.timer_display = tk.Label(timer_frame,
                                       text=f"0:{self.total_cooking_time:02d}",
-                                      font=("Arial", 32, "bold"),
+                                      font=("Arial", 24, "bold"),
                                       bg="#2c3e50", fg="#3498db")
         self.timer_display.pack()
 
         tk.Label(timer_frame, text="Осталось времени",
-                 font=("Arial", 12), bg="#2c3e50", fg="#95a5a6").pack()
+                 font=("Arial", 10), bg="#2c3e50", fg="#95a5a6").pack()
 
         # Этапы приготовления
-        stages_frame = tk.Frame(right_progress, bg="#2c3e50")
-        stages_frame.pack(fill=tk.X, pady=20)
+        stages_frame = tk.Frame(progress_frame, bg="#2c3e50")
+        stages_frame.pack(fill=tk.X, pady=15)
 
         self.stages = [
             "📝 Принят в работу",
@@ -784,21 +988,21 @@ class PizzaOrderApp:
         self.stage_labels = []
         for i, stage in enumerate(self.stages):
             label = tk.Label(stages_frame, text=f"○ {stage}",
-                             font=("Arial", 11), bg="#2c3e50", fg="#7f8c8d",
+                             font=("Arial", 10), bg="#2c3e50", fg="#7f8c8d",
                              anchor="w")
-            label.pack(fill=tk.X, pady=3)
+            label.pack(fill=tk.X, pady=2)
             self.stage_labels.append(label)
 
         # Кнопка нового заказа
-        self.next_btn = tk.Button(right_progress,
-                                  text="✨ СДЕЛАТЬ НОВЫЙ ЗАКАЗ",
+        self.next_btn = tk.Button(progress_frame,
+                                  text="✨ НОВЫЙ ЗАКАЗ",
                                   command=self.reset_order,
-                                  font=("Arial", 14, "bold"),
+                                  font=("Arial", 12, "bold"),
                                   bg="#e74c3c", fg="white",
-                                  padx=30, pady=12,
+                                  padx=20, pady=10,
                                   state=tk.DISABLED,
                                   cursor="hand2")
-        self.next_btn.pack(pady=30)
+        self.next_btn.pack(pady=20, fill=tk.X)
 
         # Запускаем таймер
         self.update_cooking_timer()
